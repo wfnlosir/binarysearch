@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Search Visualizer (ICT Grade 11)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght=400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fb; }
+        .data-cell {
+            min-width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 2px;
+            transition: all 0.3s ease-in-out;
+            cursor: default;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .data-cell.current-mid { background-color: #fca5a5 !important; transform: scale(1.1); font-weight: bold; color: #7f1d1d; }
+        .data-cell.low-high { background-color: #93c5fd !important; color: #1e3a8a; }
+        .data-cell.target-found { background-color: #4ade80 !important; transform: scale(1.2); font-weight: 800; color: #064e3b; }
+        .data-cell.eliminated { background-color: #fef08a !important; opacity: 0.4; }
+        .data-cell.default-cell { background-color: #e2e8f0; color: #1e293b; }
+
+        /* Custom scrollbar for log */
+        #log-output { max-height: 200px; overflow-y: auto; }
+        #log-output::-webkit-scrollbar { width: 8px; }
+        #log-output::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        #log-output::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white p-6 md:p-10 rounded-xl shadow-2xl">
+        <h1 class="text-3xl font-extrabold text-gray-900 mb-2">Binary Search Visualizer</h1>
+        <p class="text-gray-600 mb-6">Watch the algorithm efficiently narrow down the search space.</p>
+
+        <!-- Data Array Display -->
+        <div id="array-container" class="mb-8 p-4 bg-gray-50 rounded-lg shadow-inner">
+            <h2 class="text-xl font-semibold mb-3 text-gray-800">Sorted Data Array (N=20)</h2>
+            <div id="data-display" class="flex flex-wrap justify-center items-center">
+                <!-- Cells will be injected here -->
+            </div>
+            <div id="pointer-labels" class="flex justify-center items-center mt-2">
+                <!-- Pointers will be injected here -->
+            </div>
+        </div>
+
+        <!-- Controls and Input -->
+        <div class="flex flex-col md:flex-row gap-4 mb-8 p-4 bg-blue-50 rounded-lg border border-blue-200">
+            <div class="flex-grow">
+                <label for="target-input" class="block text-sm font-medium text-gray-700 mb-1">Target Number to Find (10 - 200)</label>
+                <input type="number" id="target-input" value="125" min="10" max="200"
+                       class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 shadow-sm">
+            </div>
+            <!-- Modified Button: Now Initialize -->
+            <button id="init-btn" onclick="initializeSearch()"
+                    class="mt-4 md:mt-0 px-6 py-2 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 transition duration-150">
+                Initialize Search
+            </button>
+            <!-- New Button: Next Step -->
+            <button id="step-btn" onclick="handleNextStep()" disabled
+                    class="mt-4 md:mt-0 px-6 py-2 bg-green-500 text-white font-bold rounded-lg shadow-md hover:bg-green-600 transition duration-150 disabled:bg-gray-400 disabled:cursor-not-allowed">
+                Next Step
+            </button>
+            <button id="reset-btn" onclick="resetApp()"
+                    class="px-6 py-2 border border-gray-300 text-gray-700 font-medium rounded-lg shadow-md hover:bg-gray-100 transition duration-150">
+                Reset
+            </button>
+        </div>
+
+        <!-- Step-by-Step Log -->
+        <div class="mb-8">
+            <h2 class="text-xl font-semibold mb-3 text-gray-800">Search Log: Step-by-Step</h2>
+            <div id="log-output" class="p-4 bg-gray-100 rounded-lg text-sm text-gray-700 shadow-inner space-y-1">
+                <p>Ready to start. Enter a target number and click 'Initialize Search'.</p>
+            </div>
+        </div>
+
+        <!-- Python Code Snippet -->
+        <div>
+            <h2 class="text-xl font-semibold mb-3 text-gray-800">The Algorithm in Python (<code class="font-mono bg-yellow-100 px-1 rounded">O(log n)</code>)</h2>
+            <pre class="bg-gray-800 text-white p-4 rounded-lg overflow-x-auto text-sm shadow-xl">
+<code id="python-code" class="language-python"></code></pre>
+        </div>
+    </div>
+
+    <script>
+        // Global variables for search state
+        let dataArray = [];
+        const ARRAY_SIZE = 20;
+        let targetValue = 0;
+        let isSearching = false;
+        let low = 0;
+        let high = 0;
+        let steps = 0;
+        let found = false;
+        let mid = -1; // New global to persist mid value for highlighting
+
+        const initBtn = document.getElementById('init-btn');
+        const stepBtn = document.getElementById('step-btn');
+
+        // Utility function to generate sorted data
+        function generateData() {
+            const min = 10;
+            const max = 200;
+            const step = Math.floor((max - min) / ARRAY_SIZE);
+            dataArray = [];
+            for (let i = 0; i < ARRAY_SIZE; i++) {
+                // Generate a slightly randomized but sorted array
+                dataArray.push(min + (i * step) + (Math.floor(Math.random() * 5)));
+            }
+            // Ensure unique, sorted
+            dataArray = [...new Set(dataArray)].sort((a, b) => a - b).slice(0, ARRAY_SIZE);
+            if (dataArray.length < ARRAY_SIZE) {
+                // If duplicates reduced the size, pad slightly
+                while(dataArray.length < ARRAY_SIZE) {
+                    dataArray.push(dataArray[dataArray.length - 1] + 5);
+                }
+            }
+            dataArray = dataArray.slice(0, ARRAY_SIZE); // Final trim
+        }
+
+        // Function to render the array in the DOM
+        function renderArray() {
+            const display = document.getElementById('data-display');
+            display.innerHTML = '';
+            dataArray.forEach((value, index) => {
+                const cell = document.createElement('div');
+                cell.id = `cell-${index}`;
+                cell.className = `data-cell default-cell rounded-md transition-colors`;
+                cell.textContent = value;
+                display.appendChild(cell);
+            });
+        }
+        
+        // Function to update the visual state of the array
+        function updateVisualization() {
+            // 1. Clear previous highlights and update eliminated/low-high states
+            for (let i = 0; i < dataArray.length; i++) {
+                const cell = document.getElementById(`cell-${i}`);
+                cell.className = 'data-cell default-cell rounded-md'; // Reset to default
+                
+                if (i < low || i > high) {
+                    cell.classList.add('eliminated'); // Mark eliminated
+                } else if (i === low || i === high) {
+                    cell.classList.add('low-high'); // Mark low/high pointers
+                }
+            }
+
+            // 2. Highlight Midpoint (if valid)
+            if (mid !== -1 && low <= high) {
+                const midCell = document.getElementById(`cell-${mid}`);
+                midCell.classList.remove('default-cell', 'low-high');
+                midCell.classList.add('current-mid');
+            }
+
+            // 3. Highlight Found Target (if found)
+            if (found && mid !== -1) {
+                document.getElementById(`cell-${mid}`).classList.remove('current-mid');
+                document.getElementById(`cell-${mid}`).classList.add('target-found');
+            }
+        }
+
+
+        // Function to log messages
+        function logMessage(message, color = 'text-gray-700') {
+            const logOutput = document.getElementById('log-output');
+            const p = document.createElement('p');
+            p.className = `${color} border-l-4 border-blue-400 pl-2`;
+            p.textContent = `[Step ${steps === 0 ? 'Init' : steps}]: ${message}`;
+            logOutput.appendChild(p);
+            logOutput.scrollTop = logOutput.scrollHeight; // Auto-scroll to bottom
+        }
+
+        // -----------------------------------------------------------
+        // Step-by-Step Logic
+        // -----------------------------------------------------------
+
+        function initializeSearch() {
+            // Reset search state variables
+            low = 0;
+            high = dataArray.length - 1;
+            steps = 0;
+            found = false;
+            mid = -1;
+            isSearching = true;
+
+            const targetInput = document.getElementById('target-input');
+            targetValue = parseInt(targetInput.value);
+
+            if (isNaN(targetValue) || targetValue < 10 || targetValue > 200) {
+                logMessage("Please enter a valid target number between 10 and 200.", "text-red-600");
+                isSearching = false;
+                return;
+            }
+
+            // UI Control
+            initBtn.disabled = true;
+            stepBtn.disabled = false;
+            document.getElementById('log-output').innerHTML = ''; // Clear log
+
+            logMessage(`Search initialized for Target: ${targetValue} in array of size ${dataArray.length}.`, "text-green-700 font-bold");
+            updateVisualization(); // Show initial low/high pointers
+        }
+
+        function handleNextStep() {
+            if (!isSearching) {
+                logMessage("Please initialize the search first.", "text-red-600");
+                return;
+            }
+            if (found) {
+                 logMessage("Target already found. Click 'Reset' to start a new search.", "text-green-700");
+                 return;
+            }
+            if (low > high) {
+                logMessage(`Search finished. Target ${targetValue} not found after ${steps} steps.`, "text-red-600 font-bold");
+                stepBtn.disabled = true;
+                initBtn.disabled = false;
+                isSearching = false;
+                return;
+            }
+            
+            steps++;
+
+            // 1. Calculate the mid-point
+            mid = Math.floor((low + high) / 2);
+            const midValue = dataArray[mid];
+
+            // 2. Visualization Update (Highlight current search space and midpoint)
+            updateVisualization();
+
+            logMessage(`Step ${steps}: Searching between index ${low} (Value ${dataArray[low]}) and ${high} (Value ${dataArray[high]}). Midpoint index: ${mid}, Mid Value: ${midValue}.`);
+
+            // 3. Comparison Logic
+            if (midValue === targetValue) {
+                // Found!
+                logMessage(`SUCCESS! Target ${targetValue} found at index ${mid}. Total steps: ${steps}.`, "text-green-700 font-bold");
+                found = true;
+                stepBtn.disabled = true; // Stop steps after finding
+                initBtn.disabled = false;
+                isSearching = false;
+                updateVisualization(); // Final visual update
+            } else if (midValue < targetValue) {
+                // Target is in the upper half. Move low pointer.
+                low = mid + 1;
+                logMessage(`Mid Value (${midValue}) < Target (${targetValue}). Discarding the left half. New 'low' is ${low}.`, "text-yellow-700");
+            } else {
+                // Target is in the lower half. Move high pointer.
+                high = mid - 1;
+                logMessage(`Mid Value (${midValue}) > Target (${targetValue}). Discarding the right half. New 'high' is ${high}.`, "text-yellow-700");
+            }
+        }
+
+        // Control Functions
+        function resetApp() {
+            isSearching = false;
+            low = 0;
+            high = 0;
+            steps = 0;
+            found = false;
+            mid = -1;
+
+            generateData();
+            renderArray();
+            document.getElementById('log-output').innerHTML = '<p>Ready to start. Enter a target number and click \'Initialize Search\'.</p>';
+            document.getElementById('target-input').value = Math.floor(dataArray[dataArray.length-1] / 2); // Set a default target
+
+            // UI Control
+            initBtn.disabled = false;
+            stepBtn.disabled = true;
+        }
+
+        // Initialize App and Python code display
+        document.addEventListener('DOMContentLoaded', () => {
+            resetApp();
+            document.getElementById('python-code').textContent =
+`def binary_search(arr, target):
+    # 'low' is the start index, 'high' is the end index of the search space.
+    low = 0
+    high = len(arr) - 1
+
+    # Loop continues as long as the search space is valid
+    while low <= high:
+        # Calculate the middle index
+        mid = (low + high) // 2
+        
+        # Check if the target is found at the middle
+        if arr[mid] == target:
+            return mid  # Target found
+
+        # If the middle value is less than the target,
+        # eliminate the lower half (including mid).
+        # New search space starts at mid + 1.
+        elif arr[mid] < target:
+            low = mid + 1
+
+        # If the middle value is greater than the target,
+        # eliminate the upper half (including mid).
+        # New search space ends at mid - 1.
+        else:
+            high = mid - 1
+
+    # If the loop finishes without finding the target
+    return -1 # Target not found
+`;
+        });
+    </script>
+</body>
+</html>
